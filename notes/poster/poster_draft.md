@@ -3,6 +3,9 @@
 Layout suggestion (landscape, 3 columns, CS 224N guidelines): left = question + setup, middle = what
 memory buys (hits, repeats), right = the grading story + v3 results + takeaways. Figures in `figs/`
 (SVG, regenerate with `python3 -I notes/poster/make_figs.py` from the repo root).
+The offline grading figure can be regenerated without private evaluator logs: run
+`bio/.venv/bin/python -I notes/poster/offline_spread.py`, then
+`python3 -I notes/poster/make_figs.py --grading-only`.
 
 **[TODO before printing]** (seeds 0-1 and the hint runs are in; seed 2 is for the paper)
 Yucheng's OK on how we describe the prototype; team/mentor names and logos.
@@ -72,8 +75,12 @@ What the agents did, and the fix:
 
 [figure: `figs/grading_rules.svg`] [figure: `figs/pilot_dedup.svg`]
 
-Under the final rules, copying scores like random (0.019 vs 0.017), freezing scores 0.006, and
-grouping hits by shared neighbours scores 0.106, 6x random.
+Under the final rules, dedup removes extra credit from repeated modules. Across five seeds, the
+copying strategy averages 0.019 versus 0.017 for random, freezing averages 0.006, and grouping hits
+by shared neighbours averages 0.106.
+The figure's dots show individual seeds, not additional runs. Across five seeds, neighbour grouping
+ranges from 0.028 to 0.182; random ranges from 0.008 to 0.025. These are descriptive ranges, not
+confidence intervals.
 
 ## 6. Results under the final rules (right column)
 
@@ -96,10 +103,10 @@ grouping hits by shared neighbours scores 0.106, 6x random.
 - Given **exactly the agents' own data**, simple neighbour grouping scores 1.5-2x the agents (seed 0:
   0.095 / 0.100 vs 0.048 / 0.055; seed 1: 0.048 / 0.055 vs 0.033 / 0.033).
 
-## 6c. Telling them the rule doesn't help (right column)
+## 6c. Strategy hint lowered scores in one pair (right column)
 With the neighbour-grouping strategy in their instructions (one run each), both agents followed it
-exactly (every member a right-sign hit, vs 44-60% before), but scores fell to 0.025 / 0.028: tight
-modules reached too few held-out genes to score.
+exactly (every member a right-sign hit, vs 44-60% before), but scores fell to 0.025 / 0.028. Limited
+held-out reach may explain the drop; agent-level coverage has not been verified from the private logs.
 - After compaction, the prototype re-read its memory files every time (666 of 668, within 2 tool
   calls; its summary lists its files). Plain Codex did so after 68-98% of compactions. Its repeats
   build up over the run rather than spiking at compactions: forgetting is cumulative.

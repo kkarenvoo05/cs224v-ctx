@@ -1,6 +1,9 @@
 """Poster figures as plain SVG (no plotting library). Run from the repo root:
     python3 -I notes/poster/make_figs.py
-Reads ours/evals/<run>/run.json; strategy numbers are from bio/hypothesis_baselines.py (5 seeds, Nov 23)."""
+    python3 -I notes/poster/make_figs.py --grading-only
+Most figures read private ours/evals/<run>/run.json. The grading figure reads
+notes/poster/grading_rules_seeds.json, produced by offline_spread.py."""
+import argparse
 import json
 from pathlib import Path
 
@@ -99,30 +102,36 @@ def fig_repeats():
 
 
 STRATS = ["random", "hits grouped\nat random", "hits grouped\nby neighbours", "one module\ncopied 5x", "frozen after\ncheckpoint 1"]
-GRADES = [("v1: original", BLUE, [0.021, 0.108, 0.155, 0.098, 0.090]),
-          ("v2: + fresh, found", ORANGE, [0.027, 0.114, 0.218, 0.148, 0.012]),
-          ("v3: + each gene once", AQUA, [0.017, 0.067, 0.106, 0.019, 0.006])]
+STRAT_KEYS = ["random", "hits", "nbr_hits", "dup5", "frozen"]
+GRADE_LABELS = [("v1", "v1: original", BLUE), ("v2", "v2: + fresh, found", ORANGE),
+                ("v3", "v3: + each gene once", AQUA)]
 
 
 def fig_grading():
+    seed_data = json.loads(Path("notes/poster/grading_rules_seeds.json").read_text())
+    grades = [(label, color, [seed_data["rules"][rule]["scores"][key] for key in STRAT_KEYS])
+              for rule, label, color in GRADE_LABELS]
     s = Svg(780, 470); L, T, R, B = 80, 60, 760, 360
-    s.text(20, 30, "Offline strategies under three grading rules (no LLM, 100x32, 5 seeds)", 18, weight="bold")
-    sy = lambda v: B - (B - T) * v / 0.25
-    for k in range(6):
-        v = k * 0.05; s.line(L, sy(v), R, sy(v)); s.text(L - 8, sy(v) + 5, f"{v:.2f}", 13, INK2, "end")
+    s.text(20, 30, "Offline strategies under three grading rules (100x32, 5 seeds; dots = seeds)", 17, weight="bold")
+    sy = lambda v: B - (B - T) * v / 0.4
+    for k in range(5):
+        v = k * 0.1; s.line(L, sy(v), R, sy(v)); s.text(L - 8, sy(v) + 5, f"{v:.1f}", 13, INK2, "end")
     s.line(L, B, R, B, INK2)
     gw = (R - L) / len(STRATS); bw = (gw - 30) / 3
     for i, lab in enumerate(STRATS):
         x0 = L + i * gw + 15
-        for j, (_, color, vals) in enumerate(GRADES):
-            x = x0 + j * bw; s.bar(x + 1, B, bw - 2, sy(vals[i]), color)
-            if vals[i] >= 0.1 or j == 2:
-                s.text(x + bw / 2, sy(vals[i]) - 6, f"{vals[i]:.2f}".lstrip("0"), 12, INK2, "middle")
+        for j, (_, color, seed_values) in enumerate(grades):
+            values = seed_values[i]
+            mean = sum(values) / len(values)
+            x = x0 + j * bw; s.bar(x + 1, B, bw - 2, sy(mean), color)
+            for k, value in enumerate(values):
+                cx = x + 6 + (bw - 12) * k / 4
+                s.el.append(f"<circle cx='{cx:.1f}' cy='{sy(value):.1f}' r='3.0' fill='{INK}' stroke='white' stroke-width='1'/>")
         for k, part in enumerate(lab.split("\n")):
             s.text(L + i * gw + gw / 2, B + 22 + 17 * k, part, 14, INK, "middle")
     s.text(L - 56, (T + B) / 2, "hypothesis score", 14, INK2, "middle")
     s.el[-1] = s.el[-1].replace("<text ", f"<text transform='rotate(-90 {L - 56} {(T + B) / 2})' ", 1)
-    for j, (lab, color, _) in enumerate(GRADES):
+    for j, (lab, color, _) in enumerate(grades):
         s.swatch(L + j * 230, 450, color, lab)
     s.save("grading_rules.svg")
 
@@ -179,6 +188,12 @@ def fig_diagnosis():
 
 
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--grading-only", action="store_true", help="regenerate the public offline figure only")
+    args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    fig_hits(); fig_repeats(); fig_grading(); fig_pilot(); fig_diagnosis()
+    if args.grading_only:
+        fig_grading()
+    else:
+        fig_hits(); fig_repeats(); fig_grading(); fig_pilot(); fig_diagnosis()
     print(sorted(p.name for p in OUT.glob("*.svg")))

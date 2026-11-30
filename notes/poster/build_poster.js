@@ -149,7 +149,7 @@ bullets(1, [
   [{ text: "Froze modules", b: true }, { text: " after round 30 → " }, { text: "fresh:", b: true }, { text: " a module needs a newly tested gene." }],
   [{ text: "Missing held-out genes", b: true }, { text: " capped scores → " }, { text: "found:", b: true }, { text: " grade on those actually found." }],
   [{ text: "Copied one module 5 times", b: true }, { text: " (0.50 vs 0.03) → " }, { text: "dedup:", b: true }, { text: " each held-out gene counts once." }],
-  [{ text: "Final rules: ", b: true }, { text: "copying scores like random (0.019 vs 0.017), freezing 0.006, grouping hits by shared neighbours 0.106." }],
+  [{ text: "Final rules (5 seeds): ", b: true }, { text: "dedup removes extra copy credit (mean 0.019 vs random 0.017); neighbour grouping averages 0.106 (range 0.028-0.182)." }],
 ]);
 
 // ---------------------------------------------------------------- right: final results, diagnosis, takeaways
@@ -167,10 +167,10 @@ bullets(2, [
   [{ text: "Memory is re-read: ", b: true }, { text: "after compaction the prototype re-read its files 666 of 668 times; plain Codex 68-98%." }],
 ], { after: 0.45 });
 
-header(2, "8", "Telling them the rule doesn't help");
+header(2, "8", "Strategy hint lowered scores in one pair");
 bullets(2, [
   [{ text: "Told the strategy, both agents followed it exactly: ", b: true }, { text: "every module member was a right-sign hit (before: 44-60%)." }],
-  [{ text: "But scores fell ", b: true }, { text: "(0.025 / 0.028 vs 0.048 / 0.055): tight modules reached too few held-out genes. One run each." }],
+  [{ text: "Scores fell ", b: true }, { text: "(0.025 / 0.028 vs 0.048 / 0.055). Limited held-out reach may explain it; agent-level coverage is not yet verified." }],
 ], { after: 0.6 });
 
 header(2, "", "Takeaways");

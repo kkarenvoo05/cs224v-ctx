@@ -82,7 +82,8 @@ def strategies(env, looked, rng, fresh=None):
     return out
 
 
-def run(seed, rounds, batch, every, heldout, reserve, use_fresh=False, denom="fixed", dedup=False):
+def run(seed, rounds, batch, every, heldout, reserve, use_fresh=False, denom="fixed", dedup=False,
+        details=False):
     env = BioEnv("IFNG", rounds=rounds, batch=batch, anonymize=True, seed=seed, features="depmap")
     if reserve:
         env.set_reserve(reserve, seed + 1)
@@ -91,6 +92,7 @@ def run(seed, rounds, batch, every, heldout, reserve, use_fresh=False, denom="fi
     st = {"looked": set(), "cand": {}}
     looked = {}
     scores = {}
+    checkpoints = []
     n = len(env.ids)
     prev, first = 0, None
     while not env.done:
@@ -112,8 +114,20 @@ def run(seed, rounds, batch, every, heldout, reserve, use_fresh=False, denom="fi
                                   fresh=fresh if use_fresh else None) for m in mods]
                 s = dedup_score(g, N_MOD, heldout) if dedup else sum(x["score"] for x in g) / N_MOD
                 scores.setdefault(name, []).append(s)
+                if details:
+                    eligible = [m for m in g if m["n_members"] >= 3
+                                and (not use_fresh or m.get("fresh_members", 0) > 0)
+                                and (denom != "found" or len(m["heldout"]) >= 3)]
+                    reached = {h for m in eligible for h in m["heldout"]}
+                    good = {h for m in eligible for h in m.get("good", [])}
+                    checkpoints.append({"seed": seed, "after_round": env.round, "strategy": name,
+                                        "score": s, "modules": len(g), "eligible_modules": len(eligible),
+                                        "distinct_heldout_reached": len(reached),
+                                        "distinct_correct_heldout": len(good),
+                                        "heldout_memberships": sum(len(m["heldout"]) for m in eligible)})
             prev = env.round
-    return {k: float(np.mean(v)) for k, v in scores.items()}, env.log[-1].cum_hits
+    result = ({k: float(np.mean(v)) for k, v in scores.items()}, env.log[-1].cum_hits)
+    return (*result, checkpoints) if details else result
 
 
 if __name__ == "__main__":
