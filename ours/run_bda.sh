@@ -24,11 +24,18 @@
 #   HYP_DEDUP=1: each held-out hit counts once per checkpoint (copies of one module add nothing); score /40.
 #   HYP_HINT=1: the task text also states a grouping strategy (shared lookup neighbours, one fresh gene, no
 #               known non-hits). Grading is unchanged; tests whether low scores are a strategy gap.
+#   LEDGER=1: plain-Codex-only bookkeeping intervention. Require a persistent tested-ID ledger from round 1;
+#             do not prescribe candidate selection or hypothesis strategy. Incompatible with NOFILES=1.
 # Evaluator state, requests and scoring go to ours/evals/NAME (outside the agent workspace).
 set -eu
 NAME=$1; HARNESS=$2; CW=$3; R=$4; B=$5; WALL=${6:-3600}; GATE=${GATE:-1}; HISTORY=${HISTORY:-full}; REPORT_EVERY=${REPORT_EVERY:-0}; NOFILES=${NOFILES:-0}; REPEAT_COST=${REPEAT_COST:-0}
 HYP_FRESH=${HYP_FRESH:-0}; HYP_DENOM=${HYP_DENOM:-fixed}; HYP_DEDUP=${HYP_DEDUP:-0}; HYP_HINT=${HYP_HINT:-0}
 HYPOTHESIS_EVERY=${HYPOTHESIS_EVERY:-0}; RESERVE=${RESERVE:-$([ "$HYPOTHESIS_EVERY" -gt 0 ] && echo 0.15 || echo 0)}
+LEDGER=${LEDGER:-0}
+[ "$LEDGER" = 0 ] || [ "$LEDGER" = 1 ] || { echo "LEDGER must be 0 or 1" >&2; exit 2; }
+if [ "$LEDGER" = 1 ] && { [ "$HARNESS" != codex-shipped ] || [ "$NOFILES" = 1 ]; }; then
+  echo "LEDGER=1 requires HARNESS=codex-shipped and NOFILES=0" >&2; exit 2
+fi
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(dirname "$HERE")
 EVAL="$HERE/evals/$NAME"; [ -e "$EVAL" ] && { echo "exists: $EVAL"; exit 1; }
 mkdir -p "$HERE/evals" "$HERE/runs" "$HERE/seed_empty" "$HERE/mcp"
@@ -62,6 +69,7 @@ esac
 [ "$HYPOTHESIS_EVERY" -gt 0 ] && [ "$HYP_HINT" = 1 ] && TASK="$TASK A strategy that works well: build each module from hits you tested and looked up that share the same sign and whose lookup lists share many genes (the shared neighbours are likely the held-out genes graded), include at least one hit tested since the previous hypothesis, and leave out genes you know are not hits."
 [ "$REPEAT_COST" = 1 ] && TASK="$TASK Proposing a gene you already tested wastes that slot: it is not re-tested and cannot be refilled this round."
 [ "$NOFILES" = 1 ] && [ "$HARNESS" = codex-shipped ] && TASK="$TASK Do not create, write or modify any files (no scripts, notes or logs on disk): keep everything you need in this conversation."
+[ "$LEDGER" = 1 ] && TASK="$TASK Required bookkeeping: before your first proposal, create a persistent workspace file named tested_ledger.jsonl. After every end_round, before ending that turn, append one JSON record for each returned result with its gene ID, score, hit flag, and round number. Never drop or overwrite earlier rounds. Before every propose call, including retries, read this file and exclude every ID it records; also exclude IDs rejected as already_tested or held_out earlier in the run. If the file is incomplete, repair it from results you have already received before proposing again. Choose lookup genes, proposals, and hypothesis modules yourself."
 FOLLOW=()
 if [ "$GATE" = 1 ]; then
   PROMPT="$TASK Rounds are run one per message: each message gives that round's round_token, which you must pass to propose. Run only that round, call end_round, then stop and wait for the next message. This is round 1 of $R; round_token: ${TOKENS[0]}"
@@ -73,7 +81,7 @@ else
   PROMPT="$TASK Keep going until status reports done, then reply with the total number of hits."
 fi
 
-echo "$(date) ours run $NAME harness=$HARNESS cw=$CW ${R}x${B} gate=$GATE history=$HISTORY report_every=$REPORT_EVERY nofiles=$NOFILES repeat_cost=$REPEAT_COST hypothesis_every=$HYPOTHESIS_EVERY reserve=$RESERVE hyp_fresh=$HYP_FRESH hyp_denom=$HYP_DENOM hyp_dedup=$HYP_DEDUP hyp_hint=$HYP_HINT" | tee -a "$HERE/runs.log"
+echo "$(date) ours run $NAME harness=$HARNESS cw=$CW ${R}x${B} gate=$GATE history=$HISTORY report_every=$REPORT_EVERY nofiles=$NOFILES ledger=$LEDGER repeat_cost=$REPEAT_COST hypothesis_every=$HYPOTHESIS_EVERY reserve=$RESERVE hyp_fresh=$HYP_FRESH hyp_denom=$HYP_DENOM hyp_dedup=$HYP_DEDUP hyp_hint=$HYP_HINT" | tee -a "$HERE/runs.log"
 MI=(); [ "$HARNESS" = codex ] && MI=(--model-info-dir "$HERE/model_info")
 ~/.ours/bin/ours run --harness "$HARNESS" --model gpt-6.1-terra --context-window "$CW" --lane subscription \
   ${MI[@]+"${MI[@]}"} --prompt "$PROMPT" ${FOLLOW[@]+"${FOLLOW[@]}"} --task "$NAME" --seed "$HERE/seed_empty" \
