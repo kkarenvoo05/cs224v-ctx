@@ -27,7 +27,7 @@ LLM agents for experiment design (BioDiscoveryAgent [Roohani et al., ICLR 2025])
 3.1 Task: IFNG CRISPR screen, 18,418 anonymized genes, ~920 hits; DepMap neighbour lookups [Tsherniak 2017].
 3.2 Controls: one model turn per round (hashed round tokens), results shown once (no history tool), repeat cost,
     16K window, per-run secret gene permutation, isolation audit (+ /tmp quarantine from Dec 1).
-3.3 Arms: prototype (structured external memory, Y. Jiang) vs plain Codex; file-writing allowed except the ablation.
+3.3 Arms: ADAPT (research context-management harness integrated with Codex; cite Jiang et al., unpublished manuscript) vs plain Codex; file-writing allowed except the ablation.
 3.4 Measures: hits, repeats, top-10 report probe, hypothesis score (3.5).
 3.5 Hypothesis grader and its three fixes (fresh, found, dedup); offline strategy checks (Fig 1 / Table).
 

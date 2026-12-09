@@ -1,10 +1,9 @@
 % Draft started Dec 6. Compile: cd notes/paper && tectonic main.tex
 % Uses the ACL style if acl.sty (and acl_natbib.bst) sit next to this file; otherwise a plain two-column layout.
-% Every \todo{} is something still missing or needing a decision. Main comparison numbers come from bio/RESULTS.md; coverage and ledger sources are listed in outline.md.
+% Main comparison numbers come from bio/RESULTS.md; coverage and ledger sources are listed in outline.md.
 \IfFileExists{acl.sty}{\documentclass[11pt]{article}\usepackage{acl}}{%
   \documentclass[10pt,twocolumn]{article}\usepackage[margin=0.9in,columnsep=0.25in]{geometry}\usepackage[round]{natbib}}
-\usepackage{graphicx,booktabs,xcolor,url,amsmath}
-\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\usepackage{graphicx,booktabs,url,amsmath}
 \newcommand{\proto}{the prototype}
 \graphicspath{{figs/}}
 \title{Does Structured Context Management Help Long-Horizon Agents?\\ A Controlled 100-Round Test}
@@ -65,7 +64,7 @@ Neighbours are nearest by cosine similarity between gene profiles built from the
 \subsection{Arms}
 Both arms use gpt-6.1-terra with the same task text, tools and window.
 \textbf{Plain Codex} is the shipped agent with its built-in compaction. It can write files if it chooses.
-\textbf{The prototype} is a research harness by Y.~Jiang, built on Codex, that records results in structured files outside the context and consults them after compaction. \todo{Yucheng to approve this description and how to cite the prototype.}
+\textbf{ADAPT} is a research context-management harness integrated with Codex. It keeps task information available outside the model's working context so the agent can organize and reuse it during long tasks \citep{jiang2026adapt}. We evaluate the version supplied by its authors.
 
 \subsection{Measures}
 \label{sec:measures}
