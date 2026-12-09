@@ -128,8 +128,9 @@ Mac with Apple silicon only. Needs read access to Yucheng's release repo and a C
    - `HARNESS=codex` is the prototype (structured memory under `data_structures/`).
    - `HARNESS=codex-shipped` is plain Codex 0.159, the matched baseline.
    - The task's tools come from `bio/bda_mcp.py`, an MCP server that holds the screen, scores and
-     gene mapping in its own process. It scrambles gene IDs with a random seed it keeps in memory, and
-     writes only the seed's hash until the episode ends. The scoring goes to `ours/evals/NAME/`.
+     gene mapping in its own process. It scrambles gene IDs with a random seed and keeps a private
+     `seed_resume.txt` copy in `ours/evals/NAME/` for verified recovery. The agent workspace must not
+     have access to this evaluator directory. The scoring goes there too.
    - `GATE=1` (default) runs one model turn per round: each round's random token arrives in that
      round's user message, so the agent can't script the whole episode in code.
    - `HISTORY=full|last|none` (default `full`) sets what the history tool returns. With `full` an
@@ -150,6 +151,14 @@ Mac with Apple silicon only. Needs read access to Yucheng's release repo and a C
      `workspace_files` column shows whether it complied). The prototype keeps its own file memory.
    - `ours/run_list.sh CW ROUNDS BATCH WALL_S NAME:HARNESS[:ENV=VAL,...] ...` runs arms in order with the
      same quota guard, e.g. `nf_base_s0:codex-shipped:NOFILES=1 dm_ours_s1:codex`.
+   - For a stopped required-ledger plain-Codex run, `bio/.venv/bin/python -B
+     ours/resume_ledger_run.py NAME` verifies the seed commitment, replays every evaluator request,
+     checks the snapshot, and resumes the saved Codex session with fresh per-round gate tokens. It
+     writes a separate `continuation/` audit. A continuation after the original wall-clock deadline
+     must be reported separately from a within-limit full experiment. Older runs without
+     `seed_resume.txt` need the original secret seed supplied with `--seed-file`. The evaluator's
+     `wall_s` excludes stopped time; use `run.json`'s `continuation.within_original_wall_clock`
+     and `continuation/manifest.json` to assess the protocol limit.
    Karen's isolated stack takes the gate and history options: `bio/run_paired_pilot.py --gate --history none`
    (no report probe there yet).
 3. Audit: `python3 -I ours/audit_trace.py ours/runs/<run>` gives tool calls, input tokens per request,

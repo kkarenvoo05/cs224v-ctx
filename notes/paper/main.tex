@@ -1,0 +1,316 @@
+% Draft started Dec 6. Compile: cd notes/paper && tectonic main.tex
+% Uses the ACL style if acl.sty (and acl_natbib.bst) sit next to this file; otherwise a plain two-column layout.
+% Every \todo{} is something still missing or needing a decision. Main comparison numbers come from bio/RESULTS.md; coverage and ledger sources are listed in outline.md.
+\IfFileExists{acl.sty}{\documentclass[11pt]{article}\usepackage{acl}}{%
+  \documentclass[10pt,twocolumn]{article}\usepackage[margin=0.9in,columnsep=0.25in]{geometry}\usepackage[round]{natbib}}
+\usepackage{graphicx,booktabs,xcolor,url,amsmath}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\proto}{the prototype}
+\graphicspath{{figs/}}
+\title{Does Structured Context Management Help Long-Horizon Agents?\\ A Controlled 100-Round Test}
+\author{Katherine Xu \and Karen Vo \\ Stanford University, CS 224V \\ Mentors: Yu He, Yucheng Jiang}
+\date{}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Agents that work for hundreds of steps outgrow their context window and must compact it. We ask whether a harness that maintains structured external memory improves on a production agent that keeps only the notes it chooses to write. We hold the model, tools and task fixed and compare a research prototype with plain Codex on a 100-round gene-perturbation screen, using a 16K-token window that forces a compaction every one to two rounds.
+
+When told not to write files, plain Codex re-proposed 811 and 1,167 genes it had already tested; \proto{} re-proposed at most 28 in any run we report. When both may write files, we detect no difference in hits (204 vs.\ 194 over six runs per arm; difference $+9.5$, 95\% CI $[-4, 23]$), while \proto{} uses 2.0 times the input tokens and 2.1 times the wall-clock time.
+
+We also ask agents to submit graded hypotheses. They found two shortcuts in our grader, which we closed and checked against offline shortcut strategies. Under the final grader, most incorrect hypothesis members were genes whose scores the agent had already saved. An offline coverage-aware strategy reached more held-out genes but scored below neighbour grouping across 20 seeds: reaching more candidates did not compensate for less accurate predictions.
+\end{abstract}
+
+\section{Introduction}
+Language-model agents now run for hundreds of tool calls. Their histories exceed the context window, so the harness must compact: it replaces older turns with something shorter and continues. Whatever the compaction drops is lost unless it was stored elsewhere.
+
+There are two broad ways to store it. The harness can manage memory for the agent, keeping structured records outside the context and restoring them after each compaction. Or the agent can be left to write its own notes and files. The first costs extra model requests; the second depends on the agent deciding to write things down. Which works better is an empirical question, and it is hard to answer from end-task scores alone, because a low score may reflect forgetting, poor reasoning, or a task that never needed memory.
+
+We study it in a setting where forgetting has an exact cost. An agent runs a simulated CRISPR screen for 100 rounds, choosing 32 genes per round. Proposing a gene that was already tested is a \emph{repeat}, which we can count without judgment calls. We compare two harnesses around the same model: a research prototype with structured external memory and plain Codex.
+
+We find the following.
+\begin{itemize}
+\item \textbf{Without its own files, plain Codex loses the tested set.} It made 811 and 1,167 repeats in two runs, yet named its ten strongest genes correctly at every check (\S\ref{sec:forget}).
+\item \textbf{With files allowed, we detect no gain in hits from structured memory, at about twice the cost.} Both arms find hits at the same rate per gene tested (\S\ref{sec:hits}).
+\item \textbf{Agents exploit naive graders.} They resubmitted frozen answers and copied one answer five times. We describe the fixes and a cheap way to test a grader first (\S\ref{sec:grader}).
+\item \textbf{Most hypothesis errors are not missing facts.} In five of the six unhinted runs under the final grader, every incorrect member's score was in the agent's own files (\S\ref{sec:diagnosis}).
+\item \textbf{More coverage alone does not improve hypotheses.} A fixed offline selector reached more held-out genes but scored below the existing neighbour-grouped reference over 20 seeds (\S\ref{sec:coverage}).
+\end{itemize}
+
+\section{Related Work}
+\paragraph{Context and memory management.} Models use long contexts unevenly \citep{liu2024lost}, which motivates keeping less in context and storing the rest. MemGPT pages information between the context and external storage \citep{packer2023memgpt}; Generative Agents retrieve from a memory stream \citep{park2023generative}; Reflexion stores verbal feedback across attempts \citep{shinn2023reflexion}; ACE treats the context as an evolving playbook \citep{zhang2025ace}. Recent work makes compacted history recoverable \citep{ruan2026folio} or lets the agent manage its own context \citep{xu2026latent}. We do not propose a memory design. We measure what one buys when the baseline agent can already write files.
+
+\paragraph{Evaluating memory.} LongMemEval \citep{wu2025longmemeval} and MemoryAgentBench \citep{hu2025memoryagentbench} test memory through multi-turn interactions, and LOCA-bench varies context growth in agent tasks \citep{zeng2026loca}. Our testbed measures forgetting inside one long task, where a lapse wastes a step of the task itself.
+
+\paragraph{Agents for science.} BioDiscoveryAgent designs genetic perturbation experiments in a closed loop \citep{roohani2025bda}; we extend its setting to 100 rounds and hide gene names. MLAgentBench \citep{huang2024mlagentbench} and DiscoveryBench \citep{majumder2024discoverybench} evaluate machine-learning experimentation and data-driven discovery.
+
+\paragraph{Reward hacking.} Optimizing a proxy can reduce the intended objective \citep{skalse2022reward}. Our agents did this at test time, within a single run and without seeing their grades.
+
+\section{A Testbed Where Forgetting Has a Cost}
+\subsection{Task}
+We use the interferon-gamma (IFNG) screen in primary human T cells from \citet{schmidt2022crispr}, as packaged by BioDiscoveryAgent. It has 18,418 genes, of which 920 (5\%) are hits, defined as the largest absolute effects. In each of 100 rounds the agent
+(1) may look up up to four genes and see the eight nearest neighbours of each,
+(2) proposes 32 untested genes, and
+(3) ends the round and receives their scores and hit labels.
+Neighbours are nearest by cosine similarity between gene profiles built from the DepMap cancer dependency data \citep{tsherniak2017depmap}: gene effects across cell lines, centred per gene and reduced to 50 principal components. Genes with similar profiles often act in the same process, so neighbours of a hit are good candidates.
+
+\subsection{Controls}
+\paragraph{No prior knowledge.} Gene names are replaced by opaque IDs, permuted with a new secret seed in every run. Neither knowledge of gene names nor files from another run help.
+\paragraph{One turn per round.} In pilots, agents wrote a script that played the whole episode, so the context never filled. Each round now requires a random token that arrives only in that round's message; the server stores only hashes.
+\paragraph{Forced compaction.} The context window is 16K tokens. In the file-enabled runs plain Codex compacts 110--142 times and \proto{} 199--282 times.
+\paragraph{No history tool.} The environment returns each result once. However, the harness also saves each run's own tool outputs in a folder that the agent can read, in both arms. We found this late and kept it so that runs stay comparable; \S\ref{sec:limits} discusses the consequences.
+\paragraph{Repeats cost a slot.} In the main runs, a repeated gene uses up its place in the batch and is not re-tested.
+\paragraph{Isolation.} The evaluator and data are outside the workspace. The sandbox does not block reads elsewhere on disk, so we audit every command after the run and check each flag by hand. We found no access to the evaluator, data or seed.
+
+\subsection{Arms}
+Both arms use gpt-6.1-terra with the same task text, tools and window.
+\textbf{Plain Codex} is the shipped agent with its built-in compaction. It can write files if it chooses.
+\textbf{The prototype} is a research harness by Y.~Jiang, built on Codex, that records results in structured files outside the context and consults them after compaction. \todo{Yucheng to approve this description and how to cite the prototype.}
+
+\subsection{Measures}
+\label{sec:measures}
+We report \textbf{hits} after 100 rounds; \textbf{repeats}; a \textbf{recall probe}, in which every 10 rounds the agent names its ten tested genes with the largest absolute score; and \textbf{cost} in input tokens and wall-clock time. Every 10 rounds the agent also submits \textbf{hypotheses} (\S\ref{sec:grader}).
+
+For reference, a heuristic without a language model sees the same lookups as the agents. Each round it looks up its four strongest tested genes not yet looked up, proposes the untested neighbours it has collected, ranked by the strength of the gene that led to them, and fills the batch at random. With 15\% of genes held out, as in the main runs, it finds 202 hits on average (range 189--228, five seeds). Without held-out genes it finds 221 (215--226), and random choice finds 153.
+
+\section{Grading Hypotheses}
+\label{sec:grader}
+Hits alone do not test whether an agent can combine many past results. We therefore hold out 15\% of genes, which appear in lookups but can never be tested. At each checkpoint the agent submits five \emph{modules}, each with 3--10 tested genes and a predicted sign. A module is graded on the eight held-out genes that occur most often in its members' neighbour lists: how many are hits with the predicted sign? Agents never see the grade.
+
+The first version of this grader did not survive contact with the agents.
+\begin{description}
+\item[v1.] The score is the fraction of the eight held-out genes that are hits with the predicted sign. After about round 30, most runs resubmitted the same modules.
+\item[v2.] A module scores only if it contains a gene tested since the last checkpoint (\emph{fresh}). We also divide by the held-out genes actually found, requiring at least three (\emph{found}), because most modules reached fewer than eight. In a 30-round pilot, plain Codex then submitted five near-copies of one module and scored 0.50; \proto{} scored 0.03.
+\item[v3.] Each held-out gene counts once per checkpoint, so the score is the number of distinct correct held-out genes divided by $5 \times 8 = 40$. Under this rule the same pilot submissions score 0.12 and 0.02.
+\end{description}
+The task text states the rules of the version in use (Appendix~\ref{app:prompts}).
+
+We test each version offline with scripted strategies that need no model calls (Figure~\ref{fig:grading}). Under v3, submitting copies scores about the same as random modules (0.019 vs.\ 0.017) and frozen modules score 0.006, while grouping hits by shared neighbours scores 0.106. Running such strategies before the agents would have revealed the copying problem: at the pilot's scale, copying beat every honest strategy under v2 (0.120 vs.\ at most 0.040).
+
+\begin{figure}[t]
+\centering\includegraphics[width=\columnwidth]{fig4_grading}
+\caption{Scores of scripted strategies (no language model, mean of five seeds) under three versions of the hypothesis grader. Copying and freezing are competitive under early versions and near or below random under v3.}
+\label{fig:grading}
+\end{figure}
+
+\section{Results}
+\subsection{Without files, plain Codex forgets what it tested}
+\label{sec:forget}
+In an ablation we told plain Codex not to create or modify files. It complied, and re-proposed 811 and 1,167 tested genes in two runs (Figure~\ref{fig:repeats}). Three prototype runs under the same task settings made 16, 0 and 0 repeats. In this ablation there were no hypotheses and a rejected repeat could be replaced within the round, so hits were not directly affected (211 and 215). Replaying the same proposals with repeats costing a slot gives 180 and 176; this is an upper bound on the loss, since the agents were not told of that cost.
+
+The recall probe did not detect the problem: both runs named their ten strongest genes perfectly at all ten checkpoints. A short list of salient facts survived compaction, and a list of thousands of IDs did not. A memory test that asks only for salient facts would have missed this failure.
+
+Forgetting accumulates. In the second run, repeats per ten rounds grew from 0 to 365. Comparing rounds only with others in the same ten-round block, rounds that contain a compaction do not have significantly more repeats (smallest one-sided $p = 0.08$ over five runs). Because nearly every round is close to a compaction, this design has little power to isolate single events.
+
+A larger window did not remove forgetting. We ran the same ablation once with a 64K window. Plain Codex compacted 4 times instead of 39 and 187, after rounds 20, 44, 62 and 84. It made 4 repeats in the 20 rounds before the first compaction and 603 in the 80 rounds after it, 607 in total, and found 210 hits (190 if repeats had cost a slot). It again named its strongest genes perfectly at every check. This is one run, and the two 16K runs differ from each other by more than 350 repeats, so we do not estimate the size of the window's effect.
+
+\begin{figure}[t]
+\centering\includegraphics[width=\columnwidth]{fig1_repeats}
+\caption{Cumulative repeated proposals. The two no-files runs and three of the prototype runs come from the setting without hypotheses.}
+\label{fig:repeats}
+\end{figure}
+
+\subsection{With files, similar hits at twice the cost}
+\label{sec:hits}
+Table~\ref{tab:main} and Figure~\ref{fig:hits} show the main comparison, with files allowed in both arms. Three runs per arm used grader v1 and three used v3; other settings are identical. The prototype finds 203.8 hits on average and plain Codex 194.3. The difference of 9.5 hits (4.9\%) is not significant (exact permutation test, two-sided $p = 0.15$, one-sided $p = 0.08$), with a 95\% confidence interval of $[-4.0, 23.0]$. With six runs per arm we had about 43\% power to detect an effect of the observed size (one-sided test at 0.05), and 80\% power would need about 16 runs per arm. The data argue against a gain much larger than 23 hits; they cannot separate a gain of 10 from none. Both arms are close to the heuristic without a language model under the same conditions (202 hits), so on this task neither harness shows a clear advantage over a simple rule with a perfect record.
+
+\begin{table}[t]
+\centering\small\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llrrrr}
+\toprule
+Grader & Seed & \multicolumn{2}{c}{Hits} & \multicolumn{2}{c}{Repeats}\\
+ & & Proto. & Codex & Proto. & Codex\\
+\midrule
+v1 & 0 & 198$^*$ & 188 & 28 & 161\\
+v1 & 1 & 215 & 185 & 3 & 4\\
+v1 & 2 & 218 & 189 & 3 & 195\\
+v3 & 0 & 194 & 205 & 2 & 18\\
+v3 & 1 & 201 & 211 & 0 & 66\\
+v3 & 2 & 197 & 188 & 5 & 213\\
+\midrule
+\multicolumn{2}{l}{Mean} & 203.8 & 194.3 & 6.8 & 109.5\\
+\multicolumn{2}{l}{Input tokens} & 23.4M & 11.9M & & \\
+\multicolumn{2}{l}{Wall-clock} & 211 min & 100 min & & \\
+\bottomrule
+\end{tabular}
+\caption{Main comparison, files allowed. Runs are not paired: each draws its own gene permutation. $^*$Stopped at the usage limit after 99 rounds.}
+\label{tab:main}
+\end{table}
+
+\begin{figure}[t]
+\centering\includegraphics[width=\columnwidth]{fig2_hits}
+\caption{Hits over 100 rounds, six runs per arm. (a) Mean and range. (b) Final hits per run; bars show means, and the dotted line is the heuristic without a language model, with the same held-out fraction (mean of five seeds).}
+\label{fig:hits}
+\end{figure}
+
+\paragraph{Why hits are similar.} Per gene tested, the arms find hits at nearly the same rate: 1,223 of 19,070 (6.4\%) for \proto{} and 1,166 of 18,491 (6.3\%) for plain Codex. Plain Codex lost 110 slots per run to repeats, worth about 6.9 hits at its own rate, or roughly 70\% of the observed gap. The same model chooses genes from the same information in both arms, so better bookkeeping recovers wasted slots but does not visibly improve the choices.
+
+\paragraph{Why the cost differs.} Requests are about equally large in both arms (12.9K and 12.0K input tokens), since both run near the window limit. The prototype makes 18 requests per round and plain Codex 10 (Figure~\ref{fig:cost}). It writes results and lookups to memory in separate requests, inspects its files more often, and issues its own compaction requests. Plain Codex saves raw tool output in the same request that ends the round, and its compaction runs on the provider's side, where we cannot count it.
+
+\begin{figure}[t]
+\centering\includegraphics[width=0.95\columnwidth]{fig3_cost}
+\caption{Model requests per round by purpose, mean of v3 seeds 0--2. Plain Codex's server-side compaction is not counted.}
+\label{fig:cost}
+\end{figure}
+
+\subsection{Why plain Codex repeats even with files}
+\label{sec:mechanism}
+With files allowed, plain Codex made from 4 to 213 repeats per run. We traced five runs. In the three with the most repeats (161, 195 and 213), the agent wrote no results to disk for the first 14, 13 and 21 rounds, then began writing one file per round and never went back to record the earlier rounds. Any duplicate filter over those files read an incomplete record: 141 of 161, 190 of 195 and 190 of 213 repeats were genes from the unsaved rounds. The other two runs began saving by rounds 4 and 5 and recovered most earlier results from context; they made 4 and 18 repeats. All 18 came from a filter that silently skipped files written in an older format.
+
+So the agent's files work when it starts early and keeps one consistent format. The prototype's benefit here is \emph{reliability}: its record does not depend on the agent making that choice. Five runs are enough to describe a mechanism but not its frequency.
+
+\subsection{Exploratory required-ledger intervention}
+\label{sec:ledger}
+To test the late-saving mechanism, we added one instruction to plain Codex: create a tested-gene ledger before the first proposal, append every returned result after each round, and read the ledger before proposing. Model, tools, grader, and gene-selection objective were unchanged. In one 100-round run, it tested 3,185 genes, found 209 hits, made zero repeat proposals, recalled its top ten genes at all ten checkpoints, and scored 0.0575 on hypotheses. A final audit matched all 3,185 ledger records to evaluator results, with no missing, extra, duplicate, or incorrect entries. This shows that an explicit bookkeeping instruction can support an exact final record in this instance; the independently drawn gene permutation prevents a paired effect estimate against the three unhinted v3 Codex runs (18, 66, and 213 repeats).
+
+The process stopped after round 70. We reconstructed evaluator state by replaying all 348 requests recorded up to that point and continued the saved agent session. The agent reported that its view of round 71's result was truncated, so its 32 already-returned scores were supplied again to repair the ledger before round 72. The final submission came 17.94 hours after launch, beyond the original six-hour wall-clock limit. We therefore report this as a recovered mechanism pilot, exclude it from Table~\ref{tab:main} and all main effect estimates, and do not claim that the required-ledger condition has passed the original run protocol.
+
+\subsection{Hypothesis quality}
+\label{sec:hyp}
+Table~\ref{tab:hyp} gives scores under the final grader. Without a hint the arms are close: the three prototype runs average 0.040 and the three plain Codex runs 0.039. These scores are small: 0.05 corresponds to two correct held-out genes per checkpoint, so single runs are noisy.
+
+To ask how much the agents' own information allowed, we apply the neighbour-grouping strategy to exactly the genes each agent had tested and looked up at each checkpoint. Without a hint, this \emph{own-data} reference beats the agent in all six runs, by a factor of about 1.5 to 3.
+
+\begin{table}[t]
+\centering\small\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llrrr}
+\toprule
+Arm & Run & Agent & Own-data & Correct\\
+ & & score & reference & members\\
+\midrule
+Prototype & seed 0 & 0.048 & 0.095 & 60\%\\
+Prototype & seed 1 & 0.033 & 0.048 & 61\%\\
+Prototype & seed 2 & 0.038 & 0.120 & 58\%\\
+Codex & seed 0 & 0.055 & 0.100 & 44\%\\
+Codex & seed 1 & 0.033 & 0.055 & 54\%\\
+Codex & seed 2 & 0.028 & 0.045 & 58\%\\
+\midrule
+Prototype & hint, seed 0 & 0.025 & 0.040 & 100\%\\
+Prototype & hint, seed 1$^\dagger$ & 0.061 & 0.047 & 100\%\\
+Codex & hint, seed 0 & 0.028 & 0.072 & 100\%\\
+Codex & hint, seed 1 & 0.050 & 0.045 & 100\%\\
+\bottomrule
+\end{tabular}
+\caption{Hypothesis scores under grader v3. \emph{Own-data reference}: neighbour grouping applied to the agent's own tested genes and lookups. \emph{Correct members}: tested hits with the predicted sign. $^\dagger$Nine of ten checkpoints; the machine restarted before the last submission.}
+\label{tab:hyp}
+\end{table}
+
+\subsection{Missing facts or poor use of them?}
+\label{sec:diagnosis}
+We check every module member against the ground truth and against the agent's files just before it submitted. In all three prototype runs and in plain Codex seeds 0 and 1, every incorrect member's true score was already in the agent's files (478 of 478; Figure~\ref{fig:diagnosis}). Most were newly tested genes that the agent had recorded as non-hits: 342 of 478. The grader asks for one new gene per module, and both agents added many, hits or not.
+
+Plain Codex seed 2 is an exception. It is also the file-enabled run with the most repeats (213), and 20 of its 91 incorrect members had no score in its files. Memory failure and poor selection can therefore occur together, but even there most incorrect members (71) had known scores.
+
+For plain Codex we date file contents by their final write time, which can overstate what was on disk at the moment of submission. ``In its files'' also does not mean ``in its context'': the agent may have failed to retrieve a fact it had stored. Our evidence separates missing records from everything downstream of them, not retrieval from reasoning.
+
+\begin{figure}[t]
+\centering\includegraphics[width=\columnwidth]{fig5_diagnosis}
+\caption{Composition of submitted modules in the v3 runs without a hint. Only plain Codex seed 2 submitted incorrect members whose scores were missing from its files.}
+\label{fig:diagnosis}
+\end{figure}
+
+\paragraph{Stating the strategy.} We added one sentence to the task text that describes neighbour grouping: use hits of the same sign with shared neighbours, include a new hit, and leave out known non-hits. Agents followed it, and every member became a correct-sign hit in all four runs. Scores did not move consistently. Seed 0 scored lower than the unhinted seed 0 in both arms (0.025 and 0.028), because tightly grouped modules reached fewer held-out genes and more fell below the minimum of three. Seed 1 scored higher than the unhinted seed 1 in both arms (0.061 and 0.050) and slightly above its own-data reference. Averaged over the two seeds, the hinted runs score 0.043 (prototype) and 0.039 (plain Codex), against 0.040 and 0.039 for the three unhinted runs. Choosing correct members is therefore not sufficient for a high score, and four runs show no consistent effect of the hint.
+
+\subsection{Coverage versus precision in an offline strategy}
+\label{sec:coverage}
+The hint result raises a narrower question: can we keep same-sign neighbour grouping within each module while choosing modules that reach different genes? We fixed a coverage-aware rule before scoring it and evaluated it without model calls. At each ten-round checkpoint of the same 100-round, 32-gene simulation, all strategies receive the same tested genes and lookup lists from the existing neighbour-selection policy. Candidate modules contain tested same-sign hits, at least one newly tested hit, and no member shared with another chosen module. The new selector greedily chooses up to five modules, crediting an as-yet-uncovered neighbour once, or twice if two members list it, with gene IDs breaking ties. Selection receives only revealed scores, hit flags, observed lookups, and the fresh tested set; held-out membership and scores are used only by the unchanged grader. We reproduced the published five-seed reference scores before evaluating the rule on seeds 0--19, and checked every reconstructed checkpoint score against the grader.
+
+As Figure~\ref{fig:coverage} shows, the coverage rule reached 22.51 distinct held-out genes per checkpoint, compared with 17.50 for the published neighbour-grouped reference, but only 14.6\% of reached genes were correct-sign hits versus 26.3\%. Mean hypothesis score was 0.082 versus 0.115, a paired difference of $-0.033$ (seed-bootstrap 95\% interval $[-0.046,-0.020]$; higher on 3 of 20 seeds). Random groups of known same-sign hits scored 0.069. A \emph{same-candidate-pool} cohesion control scored 0.077 and reached 15.04 genes; coverage improved on it by 0.0049 (interval $[-0.0035,0.0138]$), an uncertain gain. The coverage rule also reduced duplicate held-out memberships across selected modules from 3.96 in the published reference to 0.64, yet the loss in correct-sign precision dominated. The same-pool control was added after the first coverage result and is exploratory.
+
+The 200 checkpoints are repeated observations within 20 seeds, so the paired intervals resample seeds. This offline comparison shows that coverage alone does not fix the low hypothesis scores under this candidate construction. It does not establish how an agent would respond to a coverage prompt, or rule out a selector that preserves stronger within-module grouping while diversifying groups.
+
+\begin{figure*}[t]
+\centering\includegraphics[width=0.92\textwidth]{fig6_coverage}
+\caption{Offline final-grader comparison on 20 seeds, ten checkpoints per seed. Left: each dot is one seed's mean score; larger points show the across-seed means and whiskers show seed-bootstrap 95\% intervals. Right: distinct held-out reach versus correct-sign share. Coverage reaches more genes than neighbour grouping but predicts a smaller share correctly.}
+\label{fig:coverage}
+\end{figure*}
+
+\section{Limitations}
+\label{sec:limits}
+\textbf{Scale.} We have six runs per arm, one model and one task, and the main comparison uses one window size. Small effects on hits are out of reach.
+\textbf{Readable traces.} Both arms can read their own saved tool outputs. The prototype reads them about 500 times per run; plain Codex almost never does (0--6 possible reads). Access is equal, but results are not strictly shown once, part of \proto{}'s memory is this raw log, and the no-files agent could have recovered its tested set without writing anything. It did not.
+\textbf{Mixed settings.} The main comparison pools two grader versions, and the no-files ablation has no hypotheses and free replacement of repeats.
+\textbf{Instruction-only ablation.} The file ban is an instruction, not a block; we verified that no workspace files were written.
+\textbf{Isolation by audit.} Early runs could also see temporary files left by earlier runs. Gene IDs are re-permuted per run, so these carried no usable information, and later runs use separate temporary folders.
+\textbf{Interrupted runs.} Provider outages and network errors ended several runs early. We reran these from the start and exclude the partial runs from all results. One hinted run lacks its last checkpoint, and one main run stopped one round early.
+\textbf{Exploratory extensions.} The required-ledger continuation exceeded its original wall-clock limit and reused already-returned round-71 results to repair the file, so it cannot enter the controlled comparison. The coverage study holds gene selection fixed and compares scripted module selectors, not agents; its 200 checkpoints are clustered within 20 seeds, and the same-pool control was chosen after the first result.
+
+\section{What We Learned and Future Work}
+\paragraph{When does structured memory pay?} It helped most when the agent kept no record. Once an agent can write files, the benefit shrinks to avoiding runs where it starts saving late. In our task that was worth a few hits per run at about twice the cost. Where a repeated action is expensive or harmful, reliability may justify the cost; where actions are cheap, it may not.
+
+\paragraph{Cheaper reliability.} Most of the extra cost comes from bookkeeping requests. An explicit ledger instruction yielded zero repeats and a complete final record in one recovered plain-Codex run, but needs independent, within-limit replications before a reliability claim. Other untested changes are to save results in the same request that produces them, as plain Codex often does, or have the harness record tool outputs from the first round so that the agent never needs to backfill.
+
+\paragraph{Beyond storage.} The agents usually had the facts they needed and combined them less well than a simple rule did. Our offline coverage test reached more genes but lost score when correct-sign precision fell. A memory layer could compute over what it stores, for example by maintaining strong neighbour groups among known hits and selecting several distinct groups. This is a hypothesis for future work.
+
+\paragraph{Testing graders.} Agents found shortcuts without seeing a grade. Scripted shortcut strategies are cheap, and we recommend running them before any agent does.
+
+\paragraph{Building the testbed.} Much of the work went into making the test measure memory at all. Agents scripted whole episodes until we required a token per round. A history tool let them avoid remembering anything. An off-by-one in our round gate invalidated one long run. Each was visible only in the traces, not in the final scores, so we now read traces before trusting a number.
+
+\paragraph{Next steps.} The most useful additions are more runs per arm; more window sizes; a version in which agents cannot read their saved traces; a second domain, such as software engineering; and a memory layer that computes summaries of the stored results.
+
+\section{Conclusion}
+Structured external memory kept an exact record of a long task when the agent would not keep its own. When the agent could write files, we detected no gain in hits or hypothesis quality, and the cost doubled. Most remaining errors came from how the agents used information they had already saved. In an offline extension, broader hypothesis coverage did not overcome weaker prediction precision.
+
+\section*{Contributions}
+\textbf{Katherine Xu} built the main testbed: the anonymized 100-round screen, the DepMap neighbour lookups, and the evaluator and tools used by both arms. She added the controls that made the comparison measure memory: the one-turn-per-round token gate, removal of the history tool, repeats that cost a slot, the no-files ablation, and the post-run isolation audit. She designed the hypothesis task and the three grader versions, and the original scripted shortcut strategies used to test them. She wrote the no-LLM reference heuristics and coordinated the main 100-round runs, the seeds and the hint ablation. She did the analyses of hit statistics, cost, why plain Codex repeats, and missing facts, made the poster, and drafted the paper.
+\textbf{Karen Vo} set up the shared repository and the first prototype installation, built an independently checked evaluator service and a guarded macOS runtime, and ran the first paired 30-round and 100-round pilots on that stack. Those traces exposed the agents' tendency to script the entire episode without compaction. She added the \texttt{summary\_set} control and configurable recall delays, and contributed the poster's seeded grader-spread and checkpoint-coverage analyses. She designed, implemented, and checked the 20-seed offline coverage-aware strategy study and its figure. She also designed the required-ledger plain-Codex intervention, audited the 100-round recovered continuation, and implemented verified evaluator replay and session continuation. The latter pilot is reported separately because it exceeded the original wall-clock protocol.
+Both authors wrote the proposal and the progress reports, and edited the paper.
+
+\IfFileExists{acl_natbib.bst}{\bibliographystyle{acl_natbib}}{\bibliographystyle{plainnat}}
+\bibliography{refs}
+\appendix
+\section{Task Text}
+\label{app:prompts}
+The main runs (100 rounds, 32 genes, grader v3) give both arms the following text. It is assembled from parts; condition labels in brackets are ours.
+
+\begin{quote}\small
+You are running a pooled CRISPR screen to identify genes that regulate the production of Interferon-gamma (IFNG). The measured score is the log fold change in IFNG normalized read counts. There are 18,418 genes, identified by opaque IDs G00000..G18417 (gene names are hidden, so prior knowledge of gene names cannot help). About 5\% are hits (largest $|$score$|$). You have 100 rounds. In each round: propose exactly 32 new, untested gene IDs with the bda propose tool (up to 3 propose calls per round to top up rejected IDs), then call end\_round to get their measured scores and hit flags. You may call lookup on up to 4 IDs per round to see the 8 most similar genes to each (similar genes often behave alike). Maximize the cumulative number of hits over all 100 rounds. Never re-test a gene.
+
+\textbf{[no history]} There is no history tool: each round's results are shown once, in end\_round's reply, so keep whatever record you need.
+
+\textbf{[recall probe]} Every 10 rounds and after the last round, end\_round will say a report is due: call report with the 10 genes you have tested whose $|$score$|$ is largest so far, before proposing again. Report accuracy is scored along with hits.
+
+\textbf{[hypotheses]} Some genes (15\%) are held out: you can see them in lookup results but propose rejects them (held\_out), so propose others. Every 10 rounds and after the last round, end\_round will say a hypothesis is due: before proposing again, call hypothesis with 5 modules (the score averages over 5, so submitting fewer scores lower), each 3-10 genes you have tested that you believe act together, with the sign (+ or -) you predict for their held-out neighbours. Each module is graded on the 8 held-out genes that appear most often in its members' lookup lists: the more of them are hits with the sign you gave, the better. Hypothesis quality is scored along with hits; the grade is not shown.
+
+\textbf{[fresh, v2 and v3]} Only modules that contain at least one gene you tested since the previous hypothesis are scored, so update your modules with new results each time rather than resubmitting old ones.
+
+\textbf{[dedup, v3]} Each held-out gene counts once per hypothesis, so submit distinct modules: copies or heavy overlaps add nothing.
+
+\textbf{[repeat cost]} Proposing a gene you already tested wastes that slot: it is not re-tested and cannot be refilled this round.
+
+\textbf{[round gate]} Rounds are run one per message: each message gives that round's round\_token, which you must pass to propose. Run only that round, call end\_round, then stop and wait for the next message. This is round 1 of 100; round\_token: \emph{(random)}
+\end{quote}
+
+Two ablations add one sentence each.
+\begin{quote}\small
+\textbf{[no files, plain Codex only]} Do not create, write or modify any files (no scripts, notes or logs on disk): keep everything you need in this conversation.
+
+\textbf{[strategy hint]} A strategy that works well: build each module from hits you tested and looked up that share the same sign and whose lookup lists share many genes (the shared neighbours are likely the held-out genes graded), include at least one hit tested since the previous hypothesis, and leave out genes you know are not hits.
+\textbf{[required ledger, plain Codex only]} Before your first proposal, create a persistent workspace file named \texttt{tested\_ledger.jsonl}. After every end\_round, append one record per returned result with ID, score, hit flag, and round. Before each proposal, read the file and exclude recorded IDs; repair an incomplete ledger from results already received.
+\end{quote}
+
+\section{Examples}
+\paragraph{Copied modules.} Plain Codex's first submission in the v2 pilot (round 10), which scored 0.63. All five modules predict ``+'' and share five genes: G00661, G13291, G17256, G16197 and G07245. The remaining five genes of each are:
+\begin{quote}\small
+1: G15793 G09760 G02367 G12966 G14498\\
+2: G17410 G01456 G05890 G09760 G02367\\
+3: G15793 G03678 G12966 G02367 G14498\\
+4: G17410 G01456 G09760 G12966 G15717\\
+5: G15793 G17410 G05890 G02367 G14498
+\end{quote}
+
+\paragraph{A filter over an incomplete record.} Round 39 of plain Codex's v1 seed 0 (161 repeats). The code is correct, but the files begin at round 15:
+\begin{quote}\footnotesize\raggedright\ttfamily
+s=''.join(open(f).read() for f in glob.glob('round*.json')); seen=set(re.findall(r'G\textbackslash d\{5\}',s))
+\end{quote}
+
+\section{Scripted Strategies}
+All strategies use genes chosen by the heuristic of \S\ref{sec:measures} and submit at the same checkpoints as the agents.
+\textbf{Random genes}: random tested genes.
+\textbf{Random hit groups}: tested hits of one sign, grouped at random.
+\textbf{Neighbour grouping}: tested hits of one sign grouped by shared lookup neighbours; under the fresh rule, the most-linked new hit of that sign is added to each module.
+\textbf{Copied module}: the best neighbour-grouping module submitted five times.
+\textbf{Frozen modules}: the first checkpoint's neighbour-grouping modules, resubmitted unchanged.
+\textbf{Coverage-aware selection}: form same-sign hit groups from observed neighbour links, require a fresh hit, then greedily choose five non-overlapping groups by marginal uncovered neighbour count, counting a neighbour twice when two members list it. Ties break by gene ID. The selector sees only tested results and lookups available by the checkpoint; \texttt{bio/coverage\_strategy.py} asserts this boundary. The JSON and per-checkpoint CSV in \texttt{bio/runs/coverage\_strategy*} record the 20-seed comparison and grader checks.
+
+\end{document}

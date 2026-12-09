@@ -34,6 +34,7 @@ import argparse
 import hashlib
 import json
 import os
+import tempfile
 import sys
 import threading
 import time
@@ -327,6 +328,44 @@ class Evaluator:
             return code, resp
 
 
+def restore_evaluator(env, out: Path, seed: int, gate: RoundGate | None,
+                      *, proposals_per_round=3, lookups_per_round=4, history_mode="full",
+                      report_every=0, report_n=10, hypothesis_every=0,
+                      hypothesis_fresh=False, hypothesis_denom="fixed", hypothesis_dedup=False):
+    """Replay the durable request log, rejecting any state or response mismatch.
+
+    The evaluator's secret seed is verified against the commitment made at launch.
+    No existing output is changed until all recorded responses and the checkpoint agree.
+    """
+    out = Path(out)
+    expected_hash = (out / "seed_sha256.txt").read_text().strip()
+    if hashlib.sha256(str(seed).encode()).hexdigest() != expected_hash:
+        raise ValueError("resume seed does not match the original commitment")
+    original = json.loads((out / "run.json").read_text())
+    if original["status"] == "complete":
+        raise ValueError("run is already complete")
+    records = [json.loads(line) for line in (out / "requests.jsonl").read_text().splitlines()]
+    with tempfile.TemporaryDirectory(prefix="bda_replay_") as tmp:
+        ev = Evaluator(env, Path(tmp) / "eval", proposals_per_round, lookups_per_round,
+                       gate, history_mode, report_every, report_n,
+                       hypothesis_every=hypothesis_every, hypothesis_fresh=hypothesis_fresh,
+                       hypothesis_denom=hypothesis_denom, hypothesis_dedup=hypothesis_dedup)
+        for i, row in enumerate(records, 1):
+            if row["i"] != i:
+                raise ValueError(f"request sequence mismatch at {i}")
+            code, response = ev.handle(row["method"], row["path"], row["body"])
+            if response != row["response"] or code != (400 if "error" in response else 200):
+                raise ValueError(f"replay response mismatch at request {i} ({row['path']})")
+        replayed = json.loads((ev.out / "run.json").read_text())
+        for key in ("status", "totals", "hit_ratio_recount", "curve", "reports",
+                    "report_score", "hypotheses", "hypothesis_score", "rounds", "tested"):
+            if replayed.get(key) != original.get(key):
+                raise ValueError(f"replay checkpoint mismatch: {key}")
+    ev.out = out
+    ev.t0 = time.time() - original["wall_s"]
+    return ev
+
+
 def make_server(ev: Evaluator, port: int = 0) -> HTTPServer:
     class H(BaseHTTPRequestHandler):
         def _send(self, code, obj):
@@ -390,21 +429,65 @@ def main() -> None:
     ap.add_argument("--constraint-min", type=int, default=0, help="batch constraint: required neighbours per round")
     ap.add_argument("--constraint-from", type=int, default=3, help="batch constraint: first constrained round (1-based)")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--resume", action="store_true", help="replay and verify an existing partial --out")
+    ap.add_argument("--resume-seed-file", help="file holding the committed secret seed (default: OUT/seed_resume.txt)")
+    ap.add_argument("--resume-token-hashes", help="replacement gate hashes for remaining rounds")
     a = ap.parse_args()
-    seed = int.from_bytes(os.urandom(4), "big") if a.secret_seed else a.seed
+    resume = a.resume
+    resume_seed_file = a.resume_seed_file
+    resume_token_hashes = a.resume_token_hashes
+    if resume:
+        if not resume_token_hashes:
+            ap.error("--resume requires --resume-token-hashes")
+        resume_seed_file = resume_seed_file or str(Path(a.out) / "seed_resume.txt")
+        saved = json.loads((Path(a.out) / "config.json").read_text())
+        if Path(saved["out"]).resolve() != Path(a.out).resolve():
+            ap.error("resume output path differs from original configuration")
+        a = argparse.Namespace(**saved)
+        a.port = int((Path(a.out) / "port").read_text())
+    seed = (int(Path(resume_seed_file).read_text().strip()) if resume else
+            int.from_bytes(os.urandom(4), "big") if a.secret_seed else a.seed)
     env = BioEnv(a.screen, rounds=a.rounds, batch=a.batch, anonymize=a.anonymize, seed=seed, features=a.features)
     env.repeat_cost = a.repeat_cost
     if a.reserve:
         env.set_reserve(a.reserve, seed + 1)
     env.constraint_top, env.constraint_min, env.constraint_from = a.constraint_top, a.constraint_min, a.constraint_from
     gate = RoundGate([h for h in a.round_token_hashes.split(",") if h]) if a.round_token_hashes else None
-    ev = Evaluator(env, a.out, a.proposals_per_round, a.lookups, gate, a.history, a.report_every, a.report_n,
-                   hypothesis_every=a.hypothesis_every, hypothesis_fresh=a.hypothesis_fresh,
-                   hypothesis_denom=a.hypothesis_denom, hypothesis_dedup=a.hypothesis_dedup)
+    if resume and (Path(a.out) / "resume_events.jsonl").exists():
+        for line in (Path(a.out) / "resume_events.jsonl").read_text().splitlines():
+            event = json.loads(line)
+            gate.hashes[event["after_round"]:] = event["replacement_token_hashes"]
+    opts = dict(proposals_per_round=a.proposals_per_round, lookups_per_round=a.lookups,
+                history_mode=a.history, report_every=a.report_every, report_n=a.report_n,
+                hypothesis_every=a.hypothesis_every, hypothesis_fresh=a.hypothesis_fresh,
+                hypothesis_denom=a.hypothesis_denom, hypothesis_dedup=a.hypothesis_dedup)
+    if resume:
+        ev = restore_evaluator(env, Path(a.out), seed, gate, **opts)
+        hashes = [h for h in resume_token_hashes.split(",") if h]
+        remaining = a.rounds - env.round
+        if len(hashes) != remaining or any(len(h) != 64 or any(c not in "0123456789abcdef" for c in h) for h in hashes):
+            ap.error(f"expected {remaining} lowercase sha256 hashes for remaining rounds")
+        gate.hashes[env.round:] = hashes
+        with (Path(a.out) / "resume_events.jsonl").open("a") as stream:
+            stream.write(json.dumps({"resumed_at": time.time(), "after_round": env.round,
+                                     "replacement_token_hashes": hashes}) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+    else:
+        ev = Evaluator(env, a.out, a.proposals_per_round, a.lookups, gate, a.history, a.report_every, a.report_n,
+                       hypothesis_every=a.hypothesis_every, hypothesis_fresh=a.hypothesis_fresh,
+                       hypothesis_denom=a.hypothesis_denom, hypothesis_dedup=a.hypothesis_dedup)
     out = Path(a.out)
-    (out / "config.json").write_text(json.dumps(vars(a)))
-    if a.secret_seed:
+    if not resume:
+        (out / "config.json").write_text(json.dumps(vars(a)))
+    if a.secret_seed and not resume:
         (out / "seed_sha256.txt").write_text(hashlib.sha256(str(seed).encode()).hexdigest() + "\n")
+        seed_path = out / "seed_resume.txt"
+        with seed_path.open("x") as stream:
+            os.chmod(seed_path, 0o600)
+            stream.write(f"{seed}\n")
+            stream.flush()
+            os.fsync(stream.fileno())
     srv = make_server(ev, a.port)
     (out / "port").write_text(str(srv.server_address[1]))
     print(f"evaluator on http://127.0.0.1:{srv.server_address[1]}  ({len(env.ids)} genes, {a.rounds}x{a.batch})",

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from env import BioEnv
-from evaluator import Evaluator, make_server
+from evaluator import Evaluator, make_server, restore_evaluator, RoundGate
 from test_env import toy_screen
 
 HERE = Path(__file__).resolve().parent
@@ -71,6 +71,38 @@ def test_unknown_endpoints_and_overwrite_guard(served, tmp_path):
     assert "propose" in client("help")
     with pytest.raises(FileExistsError):
         Evaluator(env, ev.out)
+
+
+def test_restore_replays_and_rejects_corruption(tmp_path):
+    import hashlib
+    seed = 17
+    out = tmp_path / "ev"
+    env = BioEnv(toy_screen(), rounds=2, batch=1, anonymize=True, seed=seed, features=False)
+    hashes = [hashlib.sha256(x.encode()).hexdigest() for x in ("a", "b")]
+    ev = Evaluator(env, out, gate=RoundGate(hashes))
+    (out / "seed_sha256.txt").write_text(hashlib.sha256(str(seed).encode()).hexdigest())
+    first = env.ids[0]
+    ev.handle("POST", "/propose", {"ids": [first], "round_token": "a"})
+    ev.handle("POST", "/end_round", {})
+    rebuilt = BioEnv(toy_screen(), rounds=2, batch=1, anonymize=True, seed=seed, features=False)
+    request_path = out / "requests.jsonl"
+    saved_requests = request_path.read_text()
+    tampered = saved_requests.splitlines()
+    changed = json.loads(tampered[0])
+    changed["response"]["accepted"] = []
+    tampered[0] = json.dumps(changed)
+    request_path.write_text("\n".join(tampered) + "\n")
+    with pytest.raises(ValueError, match="replay response mismatch"):
+        restore_evaluator(BioEnv(toy_screen(), rounds=2, batch=1, anonymize=True, seed=seed, features=False),
+                          out, seed, RoundGate(hashes))
+    request_path.write_text(saved_requests)
+    resumed = restore_evaluator(rebuilt, out, seed, RoundGate(hashes))
+    assert resumed.env.round == 1 and resumed.env.tested == env.tested
+    assert resumed.handle("POST", "/propose", {"ids": [rebuilt.ids[1]], "round_token": "b"})[1]["accepted"]
+    assert resumed.handle("POST", "/end_round", {})[1]["rounds_left"] == 0
+    assert json.loads((out / "run.json").read_text())["status"] == "complete"
+    with pytest.raises(ValueError, match="seed"):
+        restore_evaluator(rebuilt, out, seed + 1, RoundGate(hashes))
 
 
 def test_gate_and_relay_across_restarts(tmp_path):
