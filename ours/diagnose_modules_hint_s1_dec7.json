@@ -1,0 +1,23 @@
+[
+ {
+  "run": "hint_base_s1_r2",
+  "checkpoints": 10,
+  "members": 218,
+  "good": 218,
+  "bad": 0,
+  "bad: non-hit": 0,
+  "bad: hit, wrong sign": 0,
+  "bad: files had the correct score": 0,
+  "bad: files had a wrong score": 0,
+  "bad: no score in files": 0,
+  "fresh members": 110,
+  "fresh members good": 110,
+  "bad: fresh non-hit, score known": 0,
+  "members looked up": 218,
+  "good members looked up": 218,
+  "genes with a score in files (last checkpoint)": 3028,
+  "tested genes (last checkpoint)": 3155,
+  "agent v3 score": 0.05,
+  "own-data nbr_hits v3 score": 0.045
+ }
+]

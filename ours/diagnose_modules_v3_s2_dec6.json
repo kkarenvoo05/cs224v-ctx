@@ -1,0 +1,23 @@
+[
+ {
+  "run": "v3_ours_s2_r2",
+  "checkpoints": 10,
+  "members": 196,
+  "good": 114,
+  "bad": 82,
+  "bad: non-hit": 78,
+  "bad: hit, wrong sign": 4,
+  "bad: files had the correct score": 82,
+  "bad: files had a wrong score": 0,
+  "bad: no score in files": 0,
+  "fresh members": 136,
+  "fresh members good": 76,
+  "bad: fresh non-hit, score known": 58,
+  "members looked up": 164,
+  "good members looked up": 114,
+  "genes with a score in files (last checkpoint)": 3186,
+  "tested genes (last checkpoint)": 3186,
+  "agent v3 score": 0.037,
+  "own-data nbr_hits v3 score": 0.12
+ }
+]

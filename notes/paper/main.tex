@@ -7,13 +7,13 @@
 \newcommand{\proto}{the prototype}
 \graphicspath{{figs/}}
 \title{Does Structured Context Management Help Long-Horizon Agents?\\ A Controlled 100-Round Test}
-\author{Katherine Xu \and Karen Vo \\ Stanford University, CS 224V \\ Mentors: Yu He, Yucheng Jiang}
+\author{Katherine Xu \qquad\qquad Karen Vo\\[0.4em]Stanford University, CS 224V\\Mentors: Yu He, Yucheng Jiang}
 \date{}
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Agents that work for hundreds of steps outgrow their context window and must compact it. We ask whether a harness that maintains structured external memory improves on a production agent that keeps only the notes it chooses to write. We hold the model, tools and task fixed and compare a research prototype with plain Codex on a 100-round gene-perturbation screen, using a 16K-token window that forces a compaction every one to two rounds.
+Agents that work for hundreds of steps outgrow their context window and must compact it. We ask whether a harness that maintains structured external memory improves on a production agent that keeps only the notes it chooses to write. We hold the model, task tools and task fixed and compare a research prototype with plain Codex on a 100-round gene-perturbation screen, using a 16K-token window that forces a compaction every one to two rounds.
 
 When told not to write files, plain Codex re-proposed 811 and 1,167 genes it had already tested; \proto{} re-proposed at most 28 in any run we report. When both may write files, we detect no difference in hits (204 vs.\ 194 over six runs per arm; difference $+9.5$, 95\% CI $[-4, 23]$), while \proto{} uses 2.0 times the input tokens and 2.1 times the wall-clock time.
 
@@ -62,9 +62,9 @@ Neighbours are nearest by cosine similarity between gene profiles built from the
 \paragraph{Isolation.} The evaluator and data are outside the workspace. The sandbox does not block reads elsewhere on disk, so we audit every command after the run and check each flag by hand. We found no access to the evaluator, data or seed.
 
 \subsection{Arms}
-Both arms use gpt-6.1-terra with the same task text, tools and window.
+Both arms use gpt-6.1-terra with the same task text, task tools and window.
 \textbf{Plain Codex} is the shipped agent with its built-in compaction. It can write files if it chooses.
-\textbf{ADAPT} is a research context-management harness integrated with Codex. It keeps task information available outside the model's working context so the agent can organize and reuse it during long tasks \citep{jiang2026adapt}. We evaluate the version supplied by its authors.
+\textbf{Research prototype.} We evaluate a context-management prototype developed by Yucheng Jiang and collaborators \citep{jiang2026adapt}. Jiang gave us permission to use the prototype in this study.
 
 \subsection{Measures}
 \label{sec:measures}
@@ -138,7 +138,7 @@ v3 & 2 & 197 & 188 & 5 & 213\\
 
 \begin{figure}[t]
 \centering\includegraphics[width=\columnwidth]{fig2_hits}
-\caption{Hits over 100 rounds, six runs per arm. (a) Mean and range. (b) Final hits per run; bars show means, and the dotted line is the heuristic without a language model, with the same held-out fraction (mean of five seeds).}
+\caption{Hits over up to 100 rounds, six runs per arm; one prototype run stopped after round 99. (a) Mean and range. (b) Final hits per run; bars show means, and the dotted line is the heuristic without a language model, with the same held-out fraction (mean of five seeds).}
 \label{fig:hits}
 \end{figure}
 
@@ -212,9 +212,9 @@ For plain Codex we date file contents by their final write time, which can overs
 
 \subsection{Coverage versus precision in an offline strategy}
 \label{sec:coverage}
-The hint result raises a narrower question: can we keep same-sign neighbour grouping within each module while choosing modules that reach different genes? We fixed a coverage-aware rule before scoring it and evaluated it without model calls. At each ten-round checkpoint of the same 100-round, 32-gene simulation, all strategies receive the same tested genes and lookup lists from the existing neighbour-selection policy. Candidate modules contain tested same-sign hits, at least one newly tested hit, and no member shared with another chosen module. The new selector greedily chooses up to five modules, crediting an as-yet-uncovered neighbour once, or twice if two members list it, with gene IDs breaking ties. Selection receives only revealed scores, hit flags, observed lookups, and the fresh tested set; held-out membership and scores are used only by the unchanged grader. We reproduced the published five-seed reference scores before evaluating the rule on seeds 0--19, and checked every reconstructed checkpoint score against the grader.
+The hint result raises a narrower question: can we keep same-sign neighbour grouping within each module while choosing modules that reach different genes? We fixed a coverage-aware rule before scoring it and evaluated it without model calls. At each ten-round checkpoint of the same 100-round, 32-gene simulation, all strategies receive the same tested genes and lookup lists from the existing neighbour-selection policy. Candidate modules contain tested same-sign hits, at least one newly tested hit, and no member shared with another chosen module. The new selector greedily chooses up to five modules, crediting an as-yet-uncovered neighbour once, or twice if two members list it, with gene IDs breaking ties. Selection receives only revealed scores, hit flags, observed lookups, and the fresh tested set; held-out membership and scores are used only by the unchanged grader. We reproduced the previously reported five-seed reference scores before evaluating the rule on seeds 0--19, and checked every reconstructed checkpoint score against the grader.
 
-As Figure~\ref{fig:coverage} shows, the coverage rule reached 22.51 distinct held-out genes per checkpoint, compared with 17.50 for the published neighbour-grouped reference, but only 14.6\% of reached genes were correct-sign hits versus 26.3\%. Mean hypothesis score was 0.082 versus 0.115, a paired difference of $-0.033$ (seed-bootstrap 95\% interval $[-0.046,-0.020]$; higher on 3 of 20 seeds). Random groups of known same-sign hits scored 0.069. A \emph{same-candidate-pool} cohesion control scored 0.077 and reached 15.04 genes; coverage improved on it by 0.0049 (interval $[-0.0035,0.0138]$), an uncertain gain. The coverage rule also reduced duplicate held-out memberships across selected modules from 3.96 in the published reference to 0.64, yet the loss in correct-sign precision dominated. The same-pool control was added after the first coverage result and is exploratory.
+As Figure~\ref{fig:coverage} shows, the coverage rule reached 22.51 distinct held-out genes per checkpoint, compared with 17.50 for the earlier neighbour-grouped reference, but only 14.6\% of reached genes were correct-sign hits versus 26.3\%. Mean hypothesis score was 0.082 versus 0.115, a paired difference of $-0.033$ (seed-bootstrap 95\% interval $[-0.046,-0.020]$; higher on 3 of 20 seeds). Random groups of known same-sign hits scored 0.069. A \emph{same-candidate-pool} cohesion control scored 0.077 and reached 15.04 genes; coverage improved on it by 0.0049 (interval $[-0.0035,0.0138]$), an uncertain gain. The coverage rule also reduced duplicate held-out memberships across selected modules from 3.96 in the earlier reference to 0.64, yet the loss in correct-sign precision dominated. The same-pool control was added after the first coverage result and is exploratory.
 
 The 200 checkpoints are repeated observations within 20 seeds, so the paired intervals resample seeds. This offline comparison shows that coverage alone does not fix the low hypothesis scores under this candidate construction. It does not establish how an agent would respond to a coverage prompt, or rule out a selector that preserves stronger within-module grouping while diversifying groups.
 
@@ -248,12 +248,14 @@ The 200 checkpoints are repeated observations within 20 seeds, so the paired int
 \paragraph{Next steps.} The most useful additions are more runs per arm; more window sizes; a version in which agents cannot read their saved traces; a second domain, such as software engineering; and a memory layer that computes summaries of the stored results.
 
 \section{Conclusion}
-Structured external memory kept an exact record of a long task when the agent would not keep its own. When the agent could write files, we detected no gain in hits or hypothesis quality, and the cost doubled. Most remaining errors came from how the agents used information they had already saved. In an offline extension, broader hypothesis coverage did not overcome weaker prediction precision.
+Structured external memory largely prevented repeat proposals when plain Codex did not keep its own record. When the agent could write files, we detected no gain in hits or hypothesis quality, and the cost doubled. Most remaining errors came from how the agents used information they had already saved. In an offline extension, broader hypothesis coverage did not overcome weaker prediction precision.
 
 \section*{Contributions}
 \textbf{Katherine Xu} built the main testbed: the anonymized 100-round screen, the DepMap neighbour lookups, and the evaluator and tools used by both arms. She added the controls that made the comparison measure memory: the one-turn-per-round token gate, removal of the history tool, repeats that cost a slot, the no-files ablation, and the post-run isolation audit. She designed the hypothesis task and the three grader versions, and the original scripted shortcut strategies used to test them. She wrote the no-LLM reference heuristics and coordinated the main 100-round runs, the seeds and the hint ablation. She did the analyses of hit statistics, cost, why plain Codex repeats, and missing facts, made the poster, and drafted the paper.
-\textbf{Karen Vo} set up the shared repository and the first prototype installation, built an independently checked evaluator service and a guarded macOS runtime, and ran the first paired 30-round and 100-round pilots on that stack. Those traces exposed the agents' tendency to script the entire episode without compaction. She added the \texttt{summary\_set} control and configurable recall delays, and contributed the poster's seeded grader-spread and checkpoint-coverage analyses. She designed, implemented, and checked the 20-seed offline coverage-aware strategy study and its figure. She also designed the required-ledger plain-Codex intervention, audited the 100-round recovered continuation, and implemented verified evaluator replay and session continuation. The latter pilot is reported separately because it exceeded the original wall-clock protocol.
-Both authors wrote the proposal and the progress reports, and edited the paper.
+
+\noindent\textbf{Karen Vo} built the first paired-pilot stack: she set up the shared repository, installed the research prototype, and implemented an independently checked evaluator service and a guarded macOS runtime. She ran the first paired 30-round and 100-round pilots; their traces showed that agents could script whole episodes without compaction. She added the \texttt{summary\_set} control and configurable recall delays to probe what agents remembered. She analyzed seeded grader spread and checkpoint coverage for the poster. She designed and checked the 20-seed offline coverage-aware strategy study and made its figure. She also designed the required-ledger plain-Codex intervention, implemented verified evaluator replay and session continuation, and audited the recovered 100-round run. That pilot is reported separately because it exceeded the original wall-clock limit.
+
+\noindent Both authors wrote the proposal and the progress reports, and edited the paper.
 
 \IfFileExists{acl_natbib.bst}{\bibliographystyle{acl_natbib}}{\bibliographystyle{plainnat}}
 \bibliography{refs}

@@ -1,13 +1,34 @@
-# CS224V context-policies project: run kit (week 4)
+# Does structured context management help long-horizon agents?
 
-Everything needed to run the BioDiscoveryAgent (BDA) context-policy experiments on your own machine and
-your own Claude plan. The findings and next steps are in the Week 4 update doc; all numbers so far
-are in `bio/RESULTS.md`.
+CS 224V final project by Katherine Xu and Karen Vo. The [paper](notes/paper/main.pdf) compares a research
+context-management harness with plain Codex on a 100-round gene screen. The experiment summaries, including
+the final six-run comparison, are in [bio/RESULTS.md](bio/RESULTS.md). The 20-seed offline coverage study is
+in [notes/coverage_strategy_analysis.md](notes/coverage_strategy_analysis.md).
+
+## Local demo
+
+With Python 3.10 or newer, run the real evaluator with a scripted agent under two memory conditions. This
+uses no model calls or access to the research harness:
+
+```
+python3 -m venv bio/.venv
+bio/.venv/bin/pip install -r bio/requirements.txt
+bio/.venv/bin/python demo.py
+```
+
+The default 40-round run reports 134 hits and no repeats with a full record, versus 30 hits and 430
+repeats when the script remembers only the last three rounds. This demonstrates the task and measures;
+the paper's results come from language-model agents. Use `--rounds 100 --features depmap` to match the
+paper's size and neighbour source after installing DepMap as described below. The raw agent traces are
+excluded from this repository because they contain material from the research release.
+
+The sections below also document the earlier context-policy experiments and the agent-run setup.
 
 ## What's in here
 
 | Path | What |
 | --- | --- |
+| `demo.py` | Free local demonstration of the evaluator and the cost of forgetting |
 | `bio/llm_agent.py` | The agent: three context policies (full, summary, retrieval), recall probes, repeat diagnosis, Claude backend |
 | `bio/env.py` | Screen environment, gene anonymization, gene-similarity features (week-2 cross-screen, or DepMap) |
 | `bio/baselines.py` | Non-LLM baselines: random, prior, kNN, UCB |
