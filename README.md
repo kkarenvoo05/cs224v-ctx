@@ -24,6 +24,18 @@ excluded from this repository because they contain material from the research re
 
 The sections below also document the earlier context-policy experiments and the agent-run setup.
 
+## Offline hypothesis analyses
+
+The grader reference strategies are in `bio/hypothesis_baselines.py`. The 20-seed coverage study is in
+`bio/coverage_strategy.py`; it checks that selection uses only observed results and lookups. Its summary
+and per-checkpoint data are `bio/runs/coverage_strategy_results.json` and
+`bio/runs/coverage_strategy_checkpoints.csv`, and its figure is `notes/coverage_strategy_figure.pdf`.
+With DepMap installed, rerun the study from the repository root with:
+
+```
+bio/.venv/bin/python -I bio/coverage_strategy.py
+```
+
 ## What's in here
 
 | Path | What |

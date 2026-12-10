@@ -290,28 +290,9 @@ Two ablations add one sentence each.
 \textbf{[required ledger, plain Codex only]} Before your first proposal, create a persistent workspace file named \texttt{tested\_ledger.jsonl}. After every end\_round, append one record per returned result with ID, score, hit flag, and round. Before each proposal, read the file and exclude recorded IDs; repair an incomplete ledger from results already received.
 \end{quote}
 
-\section{Examples}
-\paragraph{Copied modules.} Plain Codex's first submission in the v2 pilot (round 10), which scored 0.63. All five modules predict ``+'' and share five genes: G00661, G13291, G17256, G16197 and G07245. The remaining five genes of each are:
-\begin{quote}\small
-1: G15793 G09760 G02367 G12966 G14498\\
-2: G17410 G01456 G05890 G09760 G02367\\
-3: G15793 G03678 G12966 G02367 G14498\\
-4: G17410 G01456 G09760 G12966 G15717\\
-5: G15793 G17410 G05890 G02367 G14498
-\end{quote}
-
-\paragraph{A filter over an incomplete record.} Round 39 of plain Codex's v1 seed 0 (161 repeats). The code is correct, but the files begin at round 15:
-\begin{quote}\footnotesize\raggedright\ttfamily
-s=''.join(open(f).read() for f in glob.glob('round*.json')); seen=set(re.findall(r'G\textbackslash d\{5\}',s))
-\end{quote}
-
 \section{Scripted Strategies}
-All strategies use genes chosen by the heuristic of \S\ref{sec:measures} and submit at the same checkpoints as the agents.
-\textbf{Random genes}: random tested genes.
-\textbf{Random hit groups}: tested hits of one sign, grouped at random.
-\textbf{Neighbour grouping}: tested hits of one sign grouped by shared lookup neighbours; under the fresh rule, the most-linked new hit of that sign is added to each module.
-\textbf{Copied module}: the best neighbour-grouping module submitted five times.
-\textbf{Frozen modules}: the first checkpoint's neighbour-grouping modules, resubmitted unchanged.
-\textbf{Coverage-aware selection}: form same-sign hit groups from observed neighbour links, require a fresh hit, then greedily choose five non-overlapping groups by marginal uncovered neighbour count, counting a neighbour twice when two members list it. Ties break by gene ID. The selector sees only tested results and lookups available by the checkpoint; \texttt{bio/coverage\_strategy.py} asserts this boundary. The JSON and per-checkpoint CSV in \texttt{bio/runs/coverage\_strategy*} record the 20-seed comparison and grader checks.
+All strategies use genes chosen by the heuristic of \S\ref{sec:measures} and submit at the agents' checkpoints. \textbf{Random genes} groups tested genes at random; \textbf{random hit groups} uses tested hits of one sign. \textbf{Neighbour grouping} forms same-sign hit groups from shared lookup neighbours and, under the fresh rule, adds a newly tested hit. \textbf{Copied module} submits its best group five times, while \textbf{frozen modules} reuse the first checkpoint's groups.
+
+\textbf{Coverage-aware selection} forms same-sign hit groups with a fresh hit, then greedily chooses up to five non-overlapping groups by marginal uncovered-neighbour count, counting a neighbour twice when two members list it. Ties break by gene ID. The selector sees only tested results and lookups available at that checkpoint, never held-out membership or scores.
 
 \end{document}

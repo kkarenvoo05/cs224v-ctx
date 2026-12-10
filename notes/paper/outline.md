@@ -63,4 +63,4 @@ seed-spread and checkpoint-coverage analyses, the 20-seed coverage study, and th
 intervention and audited continuation.
 
 ## Appendix
-Prompts (task text per condition), grader definitions, offline strategy code, audit procedure, per-run table.
+Task text and condition-specific prompt changes; concise scripted-strategy definitions. Code and result paths live in the README.
