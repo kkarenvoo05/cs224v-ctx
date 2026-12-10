@@ -35,6 +35,7 @@ ours/seed_empty/
 
 # One-off validation script and generated experiment traces stay local.
 /bio/run_48k_validation.py
+/bio/plot_coverage_strategy.py
 /bio/runs/*/
 /bio/runs/*.log
 /bio/runs/llm_*.txt

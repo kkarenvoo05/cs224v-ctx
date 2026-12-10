@@ -963,7 +963,7 @@ distinguish +10 from 0; at ~29% weekly quota per pair, settling it is out of rea
   rule finds [228, 202, 200, 192, 189], mean 202.2 (`bio/hypothesis_baselines.py`, last line). So the agents are level with
   it, not below it; the poster's 221 line was not a like-for-like comparison. The paper now uses 202.
 - `demo.py` and a new `README.md`: free demo on the real evaluator with a scripted agent. Earlier README is in
-  `notes/README_run_kit_nov.md`. Paper figures now come from `notes/paper/make_figs.py`.
+  the earlier run kit. The final figures use the corrected values.
 
 ## Last two reruns: 64K no-files run and Codex hint seed 1 (finished Dec 6, audited Dec 7)
 

@@ -1,6 +1,6 @@
 # Does structured context management help long-horizon agents?
 
-CS 224V final project by Katherine Xu and Karen Vo. We compare a research context-management prototype developed by Yucheng Jiang and collaborators with plain Codex on a 100-round simulated gene screen. The [paper](notes/paper/main.pdf) reports the agent results. [Experiment results](bio/RESULTS.md) and the [coverage analysis](notes/coverage_strategy_analysis.md) provide supporting detail.
+CS 224V final project by Katherine Xu and Karen Vo. We compare a research context-management prototype developed by Yucheng Jiang and collaborators with plain Codex on a 100-round simulated gene screen. The paper is submitted separately. [Experiment results](bio/RESULTS.md) provide supporting detail.
 
 ## Run the local demo
 
@@ -32,7 +32,6 @@ The DepMap CSV is not redistributed here. The included BioDiscoveryAgent screen 
 | `bio/llm_agent.py`, `bio/bda_mcp.py`, `ours/` | Agent and experiment runners used for the study; full runs need external model access and the research prototype |
 | `audit/`, `bio/test_*.py` | Audits and tests |
 | `bio/runs/` | Selected result summaries; raw model conversations and private evaluator records are not part of the submission |
-| `notes/paper/` | Paper source, references, figures, and compiled PDF |
 
 The exact task prompts used by the earlier paired pilots are `bio/pilot_100x32_prompt.md` and `bio/pilot_30x16_prompt.md`. The paper's final task text is in its appendix. The prototype is an external research release used with its author's permission; it is not included in this repository.
 
@@ -50,4 +49,4 @@ The offline coverage study uses the DepMap CSV and writes `bio/runs/coverage_str
 bio/.venv/bin/python -I bio/coverage_strategy.py
 ```
 
-The study checks its first five seeds against `notes/poster/grading_rules_seeds.json`. Additional experiment setup, commands, controls, and result limitations are documented in [bio/EVALUATOR.md](bio/EVALUATOR.md) and [bio/RESULTS.md](bio/RESULTS.md). Reproducing the paper's agent runs requires model access, the external prototype release, and the DepMap CSV. The raw agent traces were excluded from this submission because they contain material from the research release.
+The study checks its first five seeds against `bio/runs/grading_reference_seeds.json`. Additional experiment setup, commands, controls, and result limitations are documented in [bio/EVALUATOR.md](bio/EVALUATOR.md) and [bio/RESULTS.md](bio/RESULTS.md). Reproducing the paper's agent runs requires model access, the external prototype release, and the DepMap CSV. The raw agent traces were excluded from this submission because they contain material from the research release.

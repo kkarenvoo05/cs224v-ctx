@@ -172,7 +172,7 @@ def main():
                                        and r["strategy"] == name) / 10
                             for name in ("hits", "nbr_hits", "cohesion_pool", "coverage")}
                 for seed in SEEDS}
-    published = json.loads((ROOT / "notes/poster/grading_rules_seeds.json").read_text())["rules"]["v3"]["scores"]
+    published = json.loads((ROOT / "bio/runs/grading_reference_seeds.json").read_text())["rules"]["v3"]["scores"]
     for seed in range(5):
         for name in ("hits", "nbr_hits"):
             if abs(per_seed[str(seed)][name] - published[name][seed]) > 1e-12:
