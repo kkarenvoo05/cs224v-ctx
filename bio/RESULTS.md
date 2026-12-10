@@ -567,8 +567,8 @@ rounds in code. These compare one-shot programs, not context handling. Her guard
 Harder task (files allowed for both arms): 15% of genes are held out and never testable; every 10
 rounds and at the end the agent submits up to 5 modules (3-10 tested genes + sign), each graded on the
 8 held-out genes most frequent in its members' lookup lists (fraction that are hits of that sign;
-score = sum / 5). Grades are not shown to the agent. Design and offline baselines:
-`notes/harder_task_design.md`, `bio/hypothesis_baselines.py`.
+score = sum / 5). Grades are not shown to the agent. The grader is implemented in
+`bio/evaluator.py`; offline baselines are in `bio/hypothesis_baselines.py`.
 
 | run | arm | hits | hypothesis score | repeats | held-out proposals | workspace files |
 |---|---|---|---|---|---|---|

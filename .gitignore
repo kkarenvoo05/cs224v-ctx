@@ -28,3 +28,16 @@ ours/mcp/
 ours/model_info/
 ours/*.log
 ours/seed_empty/
+
+# Assignment submission: keep new research notes and the separate worktree local.
+/notes/
+/poster-contributions/
+
+# One-off validation script and generated experiment traces stay local.
+/bio/run_48k_validation.py
+/bio/runs/*/
+/bio/runs/*.log
+/bio/runs/llm_*.txt
+/bio/runs/w3_*.log
+/bio/runs/w4_*.log
+/bio/runs/w4_*.cli_version
